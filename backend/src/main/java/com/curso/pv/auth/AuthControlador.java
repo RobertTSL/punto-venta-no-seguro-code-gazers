@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -40,32 +41,41 @@ public class AuthControlador {
     }
 
     // Autenticacion por cookie de sesion
+    /*
+     * Corrección: Se quito para que se mandara el log o se pudo hacer el hash
+     * Corrección 2: devolver solamente la informacion minima necesaria para hacer el login
+     * */
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> credenciales, HttpServletRequest request) {
         String username = credenciales.get("username");
         String password = credenciales.get("password");
+        if(username==null || password==null || username.isBlank() || password.isBlank()){
+            return ResponseEntity.badRequest().body(Map.of("error","Credenciales Invalidas"));
+        }
 
         // VULNERABILIDAD: se escribe la contrasena en el log en texto plano
-        log.info("Intento de login username={} password={}", username, password);
+        //log.info("Intento de login username={} password={}", username, password);
 
-        Authentication autenticacion = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(username, password));
+        try{
+            Authentication autenticacion = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(username, password));
+            request.changeSessionId();
 
-        SecurityContext contexto = SecurityContextHolder.createEmptyContext();
-        contexto.setAuthentication(autenticacion);
-        SecurityContextHolder.setContext(contexto);
-        contextoRepositorio.saveContext(contexto, request, null);
+            SecurityContext contexto = SecurityContextHolder.createEmptyContext();
+            contexto.setAuthentication(autenticacion);
+            SecurityContextHolder.setContext(contexto);
+            contextoRepositorio.saveContext(contexto, request, null);
 
-        // VULNERABILIDAD: se responde con el objeto Authentication completo,
-        // que incluye las credenciales y todos los roles del usuario
-        Map<String, Object> cuerpo = new HashMap<>();
-        cuerpo.put("mensaje", "Sesion iniciada");
-        cuerpo.put("username", autenticacion.getName());
-        cuerpo.put("principal", autenticacion.getPrincipal());
-        cuerpo.put("credenciales", autenticacion.getCredentials());
-        cuerpo.put("autoridades", autenticacion.getAuthorities());
-        cuerpo.put("sessionId", request.getSession(false) != null ? request.getSession(false).getId() : null);
-        return ResponseEntity.ok(cuerpo);
+            // VULNERABILIDAD: se responde con el objeto Authentication completo,
+            // que incluye las credenciales y todos los roles del usuario
+            Map<String, Object> cuerpo = new HashMap<>();
+            cuerpo.put("mensaje", "Sesion iniciada");
+            cuerpo.put("username", autenticacion.getName());
+            return ResponseEntity.ok(cuerpo);
+        }catch (AuthenticationException ex){
+            log.warn("Intento de Login Fallido para el Usuario {}",username);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error","Credenciales Invalidas"))
+        }
     }
 
     @PostMapping("/registro")
@@ -73,22 +83,29 @@ public class AuthControlador {
         return ResponseEntity.ok(servicio.registrar(datos, request));
     }
 
+    /*
+     * Corrección: como que se eliminaba un atributo nada que ver, y ya cierra la sesión
+     * */
     @PostMapping("/logout")
     public ResponseEntity<?> logout(HttpServletRequest request) {
         // VULNERABILIDAD: no se invalida la sesion en el servidor,
         // la cookie sigue siendo valida despues del cierre de sesion
         HttpSession sesion = request.getSession(false);
         if (sesion != null) {
-            sesion.removeAttribute("carrito");
+            sesion.invalidate();
         }
         SecurityContextHolder.clearContext();
         return ResponseEntity.ok(Map.of("mensaje", "Sesion cerrada"));
     }
 
+    /*
+     * Corrección: No es tanto un error
+     * */
     @GetMapping("/yo")
     public ResponseEntity<?> yo() {
         Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
-        if (autenticacion == null || !autenticacion.isAuthenticated()) {
+        if (autenticacion == null || !autenticacion.isAuthenticated()
+                || autenticacion instanceof AnonymousAuthenricationToken) {
             return ResponseEntity.status(401).body(Map.of("error", "No hay sesion activa"));
         }
         return ResponseEntity.ok(Map.of(
@@ -98,19 +115,22 @@ public class AuthControlador {
     }
 
     // VULNERABILIDAD: expone la informacion de la sesion completa al cliente
+    /*
+    * Corrección se eliminaron datos que no son necesarios mandar, se podria eliminar
+    * pero tambien se puede mantener.
+    * */
     @GetMapping("/sesion")
     public ResponseEntity<?> infoSesion(HttpServletRequest request) {
-        HttpSession sesion = request.getSession(false);
-        Map<String, Object> info = new HashMap<>();
-        info.put("sessionId", sesion != null ? sesion.getId() : null);
-        info.put("creationTime", sesion != null ? sesion.getCreationTime() : null);
-        info.put("maxInactiveInterval", sesion != null ? sesion.getMaxInactiveInterval() : null);
-        info.put("atributos", sesion != null ? sesion.getAttributeNames().toString() : null);
-        info.put("servidor", sesion != null ? sesion.getServletContext().getServerInfo() : null);
-        return ResponseEntity.ok(info);
+        boolean activa=request.getSession(false)!=null;
+        return ResponseEntity.ok(Map.of("SesionActiva", activa));
     }
 
     // VULNERABILIDAD: permite fijar la sesion a un identificador elegido por el atacante
+    /*
+    /*
+    * Corrección se eliminaron datos que no son necesarios mandar, se podria eliminar
+    * pero tambien se puede mantener.
+    * */
     @PostMapping("/fijar-sesion")
     public ResponseEntity<?> fijarSesion(@RequestParam String sessionId, HttpServletRequest request) {
         HttpSession nueva = request.getSession(true);
@@ -118,5 +138,5 @@ public class AuthControlador {
         respuesta.put("sessionIdActual", nueva.getId());
         respuesta.put("sessionIdSolicitado", sessionId);
         return ResponseEntity.ok(respuesta);
-    }
+    }*/
 }
