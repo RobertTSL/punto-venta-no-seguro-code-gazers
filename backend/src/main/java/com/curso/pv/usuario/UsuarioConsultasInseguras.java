@@ -41,4 +41,4 @@ public class UsuarioConsultasInseguras {
         String sql = "SELECT * FROM usuarios WHERE rol = '" + ConsultasInseguras.crudo(rol) + "' AND activo = true ORDER BY nombre";
         return consultas.ejecutar(sql, Usuario.class);
     }
-}
+}

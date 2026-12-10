@@ -11,15 +11,14 @@ const ENLACES = [
   { a: '/pagos', texto: 'Pagos' },
   { a: '/reportes', texto: 'Reportes' },
   { a: '/usuarios', texto: 'Usuarios', soloAdmin: true },
-  { a: '/diagnostico', texto: 'Diagnostico' },
+  { a: '/diagnostico', texto: 'Diagnostico', soloAdmin: true },
 ]
 
 export default function Layout() {
   const { usuario, logout, esAdmin } = useAuth()
   const navegar = useNavigate()
 
-  // VULNERABILIDAD (BAC): los enlaces se filtran en el frontend, pero las rutas
-  // siguen siendo accesibles y la API no comprueba el rol en ningun momento
+  // Filtrar enlaces es solo cosmetico; el servidor es quien niega el acceso (401/403)
   const visibles = ENLACES.filter((e) => !e.soloAdmin || esAdmin())
 
   return (
@@ -60,8 +59,8 @@ export default function Layout() {
           <strong>Supermercado El Vendedor</strong>
 
           <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-            {/* VULNERABILIDAD: el nombre de usuario se inyecta como HTML sin escapar */}
-            <span dangerouslySetInnerHTML={{ __html: usuario?.username ?? '' }} />
+            {/* Texto plano: React escapa la salida */}
+            <span>{usuario?.username ?? ''}</span>
             <button
               onClick={async () => {
                 await logout()
@@ -78,9 +77,9 @@ export default function Layout() {
         </main>
 
         <footer style={{ padding: '0.75rem 1.25rem', borderTop: '1px solid #e5e7eb', color: '#6b7280' }}>
-          <Link to="/diagnostico">Diagnostico del sistema</Link>
+          {esAdmin() && <Link to="/diagnostico">Diagnostico del sistema</Link>}
         </footer>
       </div>
     </div>
   )
-}
+}

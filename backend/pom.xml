@@ -20,6 +20,17 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- SonarQube (docs/sonarqube-y-hardening.md). El token NUNCA va aqui: se pasa con -Dsonar.token o SONAR_TOKEN -->
+        <sonar.host.url>http://localhost:9000</sonar.host.url>
+        <sonar.projectKey>punto-venta</sonar.projectKey>
+        <sonar.projectName>Punto de Venta seguro</sonar.projectName>
+        <!-- Analizar backend y frontend a la vez: la base del analisis es la raiz del repositorio -->
+        <sonar.projectBaseDir>${project.basedir}/..</sonar.projectBaseDir>
+        <sonar.sources>${project.basedir}/src/main/java,${project.basedir}/src/main/resources,${project.basedir}/../frontend/src</sonar.sources>
+        <sonar.tests>${project.basedir}/src/test/java,${project.basedir}/../frontend/src/__tests__</sonar.tests>
+        <sonar.exclusions>frontend/src/__tests__/**,**/node_modules/**,**/dist/**</sonar.exclusions>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     </properties>
 
     <dependencies>
@@ -62,10 +73,36 @@
 
     <build>
         <finalName>punto-venta-backend</finalName>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>5.8.0.7211</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!-- Cobertura de pruebas para SonarQube: prepare-agent instrumenta "mvn test"; report escribe target/site/jacoco/jacoco.xml en "verify" -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.14</version>
+                <executions>
+                    <execution>
+                        <id>agente</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>informe</id>
+                        <phase>verify</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

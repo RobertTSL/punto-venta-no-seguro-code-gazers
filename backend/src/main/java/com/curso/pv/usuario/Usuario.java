@@ -1,5 +1,6 @@
 package com.curso.pv.usuario;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.curso.pv.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,7 +13,9 @@ public class Usuario extends BaseEntity {
     @Column(name = "username", nullable = false, unique = true)
     private String username;
 
-    // VULNERABILIDAD: contrasena en texto plano, sin hash ni salt
+    // Siempre se guarda como hash BCrypt (ver CodificadorDeContrasenas en SecurityConfig).
+    // WRITE_ONLY: se acepta al crear/actualizar, pero NUNCA se serializa en una respuesta.
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password", nullable = false)
     private String password;
 
@@ -75,4 +78,4 @@ public class Usuario extends BaseEntity {
     public void setActivo(Boolean activo) {
         this.activo = activo;
     }
-}
+}

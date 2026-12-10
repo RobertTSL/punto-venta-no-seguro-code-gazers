@@ -1,5 +1,9 @@
 package com.curso.pv.producto;
 
+import com.curso.pv.common.SoloAdmin;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,26 +31,28 @@ public class CategoriaControlador {
     }
 
     @GetMapping("/buscar")
-    public List<?> buscar(@RequestParam String texto) {
+    public List<?> buscar(@RequestParam @Size(max = 100, message = "maximo 100 caracteres") String texto) {
         // VULNERABILIDAD (SQLi)
         return servicio.buscarCategorias(texto);
     }
 
     @GetMapping("/{id}")
-    public Categoria obtener(@PathVariable Long id) {
+    public Categoria obtener(@PathVariable @Positive Long id) {
         return servicio.listarCategorias().stream()
                 .filter(c -> c.getId().equals(id))
                 .findFirst()
                 .orElse(null);
     }
 
+    @SoloAdmin
     @PostMapping
-    public Categoria crear(@RequestBody Categoria categoria) {
-        return servicio.crearCategoria(categoria);
+    public Categoria crear(@Valid @RequestBody CategoriaDto categoria) {
+        return servicio.crearCategoria(categoria.aEntidad());
     }
 
+    // RBAC: solo ADMIN. Pendiente (no es de acceso): este metodo aun no elimina nada
+    @SoloAdmin
     @DeleteMapping("/{id}")
-    public void eliminar(@PathVariable Long id) {
-        // VULNERABILIDAD (BAC): no se valida rol ni existencia
+    public void eliminar(@PathVariable @Positive Long id) {
     }
-}
+}

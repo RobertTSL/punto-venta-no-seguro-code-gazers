@@ -109,4 +109,4 @@ public class MovimientoInventario extends BaseEntity {
     public void setRegistradoEn(LocalDateTime registradoEn) {
         this.registradoEn = registradoEn;
     }
-}
+}

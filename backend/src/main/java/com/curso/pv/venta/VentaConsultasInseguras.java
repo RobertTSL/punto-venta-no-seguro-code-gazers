@@ -26,4 +26,4 @@ public class VentaConsultasInseguras {
         String sql = "SELECT * FROM ventas WHERE folio LIKE '%" + ConsultasInseguras.crudo(folio) + "%'";
         return consultas.ejecutar(sql, Venta.class);
     }
-}
+}

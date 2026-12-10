@@ -124,4 +124,4 @@ public class Venta extends BaseEntity {
     public void setCreadaEn(LocalDateTime creadaEn) {
         this.creadaEn = creadaEn;
     }
-}
+}

@@ -1,5 +1,6 @@
 package com.curso.pv.log;
 
+import com.curso.pv.cifrado.Enmascarador;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +19,8 @@ public class ServicioAuditoria {
         this.repositorio = repositorio;
     }
 
-    // VULNERABILIDAD: registra el payload crudo en la base y tambien lo escribe en el log de la aplicacion
+    // El payload se REDACTA antes de guardarlo (contrasenas, tarjetas, CVV, claves, tokens) y ya no
+    // se escribe en el log de la aplicacion: la auditoria registra que paso, no los secretos.
     public void registrar(Long usuarioId, String username, String accion, String entidad,
                           Long entidadId, Object detalles, HttpServletRequest request) {
         try {
@@ -28,13 +30,12 @@ public class ServicioAuditoria {
             auditoria.setAccion(accion);
             auditoria.setEntidad(entidad);
             auditoria.setEntidadId(entidadId);
-            auditoria.setDetalles(String.valueOf(detalles));
+            auditoria.setDetalles(String.valueOf(Enmascarador.redactar(detalles)));
             auditoria.setIp(ipDe(request));
             repositorio.save(auditoria);
 
-            // VULNERABILIDAD: datos sensibles en texto plano en los logs del contenedor
-            log.info("[AUDITORIA] usuario={} accion={} entidad={} id={} payload={}",
-                    username, accion, entidad, entidadId, detalles);
+            log.info("[AUDITORIA] usuario={} accion={} entidad={} id={}",
+                    username, accion, entidad, entidadId);
         } catch (Exception error) {
             // nunca debe romper la operacion de negocio
         }
@@ -56,4 +57,4 @@ public class ServicioAuditoria {
     private String ipDe(HttpServletRequest request) {
         return request != null ? request.getRemoteAddr() : null;
     }
-}
+}

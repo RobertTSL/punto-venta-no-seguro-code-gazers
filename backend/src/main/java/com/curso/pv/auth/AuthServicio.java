@@ -5,6 +5,7 @@ import com.curso.pv.usuario.Usuario;
 import com.curso.pv.usuario.UsuarioConsultasInseguras;
 import com.curso.pv.usuario.UsuarioRepositorio;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,23 +18,26 @@ public class AuthServicio {
     private final UsuarioRepositorio usuarios;
     private final UsuarioConsultasInseguras consultas;
     private final ServicioAuditoria auditoria;
+    private final PasswordEncoder codificador;
 
     public AuthServicio(UsuarioRepositorio usuarios,
                         UsuarioConsultasInseguras consultas,
-                        ServicioAuditoria auditoria) {
+                        ServicioAuditoria auditoria,
+                        PasswordEncoder codificador) {
         this.usuarios = usuarios;
         this.consultas = consultas;
         this.auditoria = auditoria;
+        this.codificador = codificador;
     }
 
-    // VULNERABILIDAD: cualquiera puede registrarse y elegir su propio rol, incluso ADMIN
+    // El autoregistro SIEMPRE crea un VENDEDOR: el rol nunca se toma del cuerpo de la peticion.
+    // Para crear un ADMIN hay que hacerlo desde /api/usuarios (exige ser ADMIN).
     @Transactional
     public Map<String, Object> registrar(Map<String, String> datos, HttpServletRequest request) {
         Map<String, Object> respuesta = new HashMap<>();
 
         String username = datos.get("username");
         String password = datos.get("password");
-        String rol = datos.getOrDefault("rol", "VENDEDOR");
 
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             respuesta.put("error", "Faltan datos de registro");
@@ -49,12 +53,11 @@ public class AuthServicio {
 
         Usuario usuario = new Usuario();
         usuario.setUsername(username);
-        // VULNERABILIDAD: password en texto plano
-        usuario.setPassword(password);
+        // La contrasena se guarda como hash BCrypt (con sal propia), nunca en texto plano
+        usuario.setPassword(codificador.encode(password));
         usuario.setNombre(datos.getOrDefault("nombre", username));
         usuario.setEmail(datos.get("email"));
-        // VULNERABILIDAD (escalada de privilegios): el rol lo decide el cliente
-        usuario.setRol(rol);
+        usuario.setRol("VENDEDOR");
         usuario.setActivo(true);
 
         Usuario guardado = usuarios.save(usuario);
@@ -66,4 +69,4 @@ public class AuthServicio {
         respuesta.put("usuario", guardado);
         return respuesta;
     }
-}
+}

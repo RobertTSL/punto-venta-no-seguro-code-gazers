@@ -20,7 +20,7 @@ export default function Usuarios() {
     evento.preventDefault()
     setError(null)
     try {
-      // VULNERABILIDAD (BAC): la API acepta el rol y la contrasena desde el cliente
+      // La contrasena se envia solo si se escribio una; el servidor la guarda con hash
       if (editando) {
         await cliente.put(`/usuarios/${editando}`, form)
       } else {
@@ -62,9 +62,14 @@ export default function Usuarios() {
           <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
         </label>
         <label>
-          {/* VULNERABILIDAD: el campo de contrasena se envia en texto plano */}
           Contrasena
-          <input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder={editando ? 'vacio = no cambiar' : ''}
+            value={form.password ?? ''}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
         </label>
         <label>
           Nombre
@@ -96,8 +101,6 @@ export default function Usuarios() {
           <tr>
             <th>ID</th>
             <th>Usuario</th>
-            {/* VULNERABILIDAD: la contrasena se lista en la tabla de usuarios */}
-            <th>Contrasena</th>
             <th>Nombre</th>
             <th>Email</th>
             <th>Rol</th>
@@ -109,12 +112,11 @@ export default function Usuarios() {
             <tr key={u.id}>
               <td>{u.id}</td>
               <td>{u.username}</td>
-              <td>{u.password}</td>
               <td>{u.nombre}</td>
               <td>{u.email}</td>
               <td>{u.rol}</td>
               <td>
-                <button onClick={() => { setEditando(u.id); setForm(u) }}>Editar</button>
+                <button onClick={() => { setEditando(u.id); setForm({ ...u, password: '' }) }}>Editar</button>
                 {' | '}
                 <button onClick={() => eliminar(u.id)}>Eliminar</button>
               </td>
@@ -124,4 +126,4 @@ export default function Usuarios() {
       </table>
     </div>
   )
-}
+}

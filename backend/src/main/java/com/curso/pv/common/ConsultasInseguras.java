@@ -32,4 +32,4 @@ public class ConsultasInseguras {
     public static String crudo(String valor) {
         return valor == null ? "" : valor;
     }
-}
+}

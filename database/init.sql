@@ -17,7 +17,7 @@ USE punto_venta;
 CREATE TABLE IF NOT EXISTS usuarios (
   id            BIGINT AUTO_INCREMENT PRIMARY KEY,
   username      VARCHAR(50)  NOT NULL UNIQUE,
-  password      VARCHAR(255) NOT NULL COMMENT 'VULNERABILIDAD: se guardara en texto plano o MD5',
+  password      VARCHAR(255) NOT NULL COMMENT 'Hash BCrypt (la app migra al arrancar cualquier valor en texto plano)',
   nombre        VARCHAR(100) NOT NULL,
   email         VARCHAR(120),
   rol           VARCHAR(20)  NOT NULL DEFAULT 'VENDEDOR' COMMENT 'ADMIN | VENDEDOR',
@@ -34,9 +34,9 @@ CREATE TABLE IF NOT EXISTS clientes (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   documento   VARCHAR(20)  NOT NULL UNIQUE,
   nombre      VARCHAR(120) NOT NULL,
-  email       VARCHAR(120),
-  telefono    VARCHAR(30),
-  direccion   VARCHAR(255),
+  email       VARCHAR(512) COMMENT 'Cifrado AES-256-GCM por la aplicacion',
+  telefono    VARCHAR(512) COMMENT 'Cifrado AES-256-GCM por la aplicacion',
+  direccion   VARCHAR(1024) COMMENT 'Cifrado AES-256-GCM por la aplicacion',
   activo      TINYINT(1)   NOT NULL DEFAULT 1,
   creado_en   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   actualizado_en DATETIME
@@ -124,16 +124,19 @@ CREATE TABLE IF NOT EXISTS pagos (
   id                BIGINT AUTO_INCREMENT PRIMARY KEY,
   venta_id          BIGINT NOT NULL,
   metodo            VARCHAR(30) NOT NULL DEFAULT 'TARJETA' COMMENT 'TARJETA | EFECTIVO | TRANSFERENCIA',
-  titular           VARCHAR(120),
-  numero_tarjeta    VARCHAR(25)  COMMENT 'PAN completo en claro',
-  cvv               VARCHAR(10)  COMMENT 'CVV en claro',
-  fecha_vencimiento VARCHAR(10),
+  titular           VARCHAR(512) COMMENT 'Cifrado AES-256-GCM por la aplicacion',
+  numero_tarjeta    VARCHAR(512) COMMENT 'PAN cifrado AES-256-GCM por la aplicacion',
+  cvv               VARCHAR(10)  COMMENT 'OBSOLETA: el CVV ya no se almacena (la app la deja en NULL)',
+  fecha_vencimiento VARCHAR(255) COMMENT 'Cifrado AES-256-GCM por la aplicacion',
+  ultimos4          VARCHAR(4)   COMMENT 'Ultimos 4 digitos del PAN, para mostrar la tarjeta enmascarada',
+  numero_tarjeta_hash VARCHAR(64) COMMENT 'Indice ciego HMAC-SHA-256 del PAN, para buscar sin guardar el PAN en claro',
   monto             DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   estado            VARCHAR(30) NOT NULL DEFAULT 'APROBADO',
   referencia        VARCHAR(60),
   procesado_en      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_pagos_venta FOREIGN KEY (venta_id) REFERENCES ventas (id) ON DELETE CASCADE,
-  INDEX idx_pagos_venta (venta_id)
+  INDEX idx_pagos_venta (venta_id),
+  INDEX idx_pagos_tarjeta_hash (numero_tarjeta_hash)
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
@@ -163,13 +166,13 @@ CREATE TABLE IF NOT EXISTS movimientos_inventario (
 CREATE TABLE IF NOT EXISTS configuracion (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   clave       VARCHAR(80) NOT NULL UNIQUE,
-  valor       TEXT COMMENT 'VULNERABILIDAD: secretos en claro, endpoint que la expone',
+  valor       TEXT COMMENT 'Cifrado AES-256-GCM por la aplicacion',
   categoria   VARCHAR(40) NOT NULL DEFAULT 'GENERAL',
   actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
--- auditoria (VULNERABILIDAD: se registran passwords y datos de tarjeta)
+-- auditoria (los datos sensibles se redactan antes de guardar)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auditoria (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -178,14 +181,13 @@ CREATE TABLE IF NOT EXISTS auditoria (
   accion      VARCHAR(80) NOT NULL,
   entidad     VARCHAR(50),
   entidad_id  BIGINT,
-  detalles    TEXT COMMENT 'VULNERABILIDAD: payload completo sin sanear',
+  detalles    TEXT COMMENT 'Payload REDACTADO: sin contrasenas, tarjetas ni secretos',
   ip          VARCHAR(45),
   registrado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_auditoria_usuario (usuario_id),
   INDEX idx_auditoria_fecha (registrado_en)
 ) ENGINE=InnoDB;
 
--- VULNERABILIDAD: cuenta con privilegios amplios adicional
-CREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED BY 'app123';
-GRANT ALL PRIVILEGES ON punto_venta.* TO 'app'@'%';
-FLUSH PRIVILEGES;
+-- Cuentas de MySQL (ADR-011): este script NO crea usuarios ni contrasenas.
+-- docker-compose crea la cuenta de la aplicacion con MYSQL_USER / MYSQL_PASSWORD (de .env) y solo le da
+-- privilegios sobre esta base. "root" no tiene clave conocida y solo acepta conexiones locales del contenedor.

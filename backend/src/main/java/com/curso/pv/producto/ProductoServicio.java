@@ -145,4 +145,4 @@ public class ProductoServicio {
             throw new RuntimeException("No se pudo guardar la imagen: " + error.getMessage(), error);
         }
     }
-}
+}

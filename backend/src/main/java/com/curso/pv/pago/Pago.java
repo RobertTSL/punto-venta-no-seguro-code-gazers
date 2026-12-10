@@ -1,17 +1,24 @@
 package com.curso.pv.pago;
 
+import com.curso.pv.cifrado.ConvertidorDatoPersonal;
+import com.curso.pv.cifrado.ConvertidorPan;
+import com.curso.pv.cifrado.Enmascarador;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "pagos")
+@Table(name = "pagos", indexes = @Index(name = "idx_pagos_tarjeta_hash", columnList = "numero_tarjeta_hash"))
 public class Pago {
 
     @Id
@@ -24,18 +31,31 @@ public class Pago {
     @Column(name = "metodo", nullable = false)
     private String metodo = "TARJETA";
 
-    @Column(name = "titular")
+    // Cifrado en reposo (AES-256-GCM)
+    @Convert(converter = ConvertidorDatoPersonal.class)
+    @Column(name = "titular", length = 512)
     private String titular;
 
-    // VULNERABILIDAD: el PAN completo se guarda sin cifrar en reposo
-    @Column(name = "numero_tarjeta")
+    // El PAN se guarda CIFRADO (AES-256-GCM) y nunca sale en una respuesta: solo se muestran
+    // los ultimos 4 digitos. El CVV no tiene columna mapeada porque jamas debe almacenarse.
+    @JsonIgnore
+    @Convert(converter = ConvertidorPan.class)
+    @Column(name = "numero_tarjeta", length = 512)
     private String numeroTarjeta;
 
-    // VULNERABILIDAD: el CVV se almacena, cuando nunca deberia guardarse
-    @Column(name = "cvv")
-    private String cvv;
+    // Para mostrar "**** **** **** 1111" sin descifrar el PAN
+    @JsonIgnore
+    @Column(name = "ultimos4", length = 4)
+    private String ultimos4;
 
-    @Column(name = "fecha_vencimiento")
+    // Indice ciego (HMAC-SHA-256 del PAN): permite buscar un pago por tarjeta sin guardar el PAN en claro
+    @JsonIgnore
+    @Column(name = "numero_tarjeta_hash", length = 64)
+    private String numeroTarjetaHash;
+
+    @JsonIgnore
+    @Convert(converter = ConvertidorDatoPersonal.class)
+    @Column(name = "fecha_vencimiento", length = 255)
     private String fechaVencimiento;
 
     @Column(name = "monto", nullable = false)
@@ -90,12 +110,26 @@ public class Pago {
         this.numeroTarjeta = numeroTarjeta;
     }
 
-    public String getCvv() {
-        return cvv;
+    public String getUltimos4() {
+        return ultimos4;
     }
 
-    public void setCvv(String cvv) {
-        this.cvv = cvv;
+    public void setUltimos4(String ultimos4) {
+        this.ultimos4 = ultimos4;
+    }
+
+    public String getNumeroTarjetaHash() {
+        return numeroTarjetaHash;
+    }
+
+    public void setNumeroTarjetaHash(String numeroTarjetaHash) {
+        this.numeroTarjetaHash = numeroTarjetaHash;
+    }
+
+    /** Lo unico de la tarjeta que sale en el JSON: "**** **** **** 1111". */
+    @JsonProperty("tarjeta")
+    public String getTarjetaEnmascarada() {
+        return Enmascarador.tarjeta(ultimos4);
     }
 
     public String getFechaVencimiento() {
@@ -137,4 +171,4 @@ public class Pago {
     public void setProcesadoEn(LocalDateTime procesadoEn) {
         this.procesadoEn = procesadoEn;
     }
-}
+}

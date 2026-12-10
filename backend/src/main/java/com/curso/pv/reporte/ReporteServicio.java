@@ -4,6 +4,7 @@ import com.curso.pv.venta.Venta;
 import com.curso.pv.venta.VentaRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -95,7 +96,9 @@ public class ReporteServicio {
     public String exportarHtml(String nombreCliente, String estado) {
         StringBuilder html = new StringBuilder();
         html.append("<h2>Reporte de ventas</h2>");
-        html.append("<p>Filtro: cliente=").append(nombreCliente).append(", estado=").append(estado).append("</p>");
+        // Todo dato que no es nuestro se escapa antes de ir al HTML (anti-XSS)
+        html.append("<p>Filtro: cliente=").append(HtmlUtils.htmlEscape(String.valueOf(nombreCliente)))
+                .append(", estado=").append(HtmlUtils.htmlEscape(String.valueOf(estado))).append("</p>");
         html.append("<table border='1'><tr><th>Folio</th><th>Total</th><th>Estado</th></tr>");
 
         String sql = "SELECT folio, total, estado FROM ventas "
@@ -104,12 +107,13 @@ public class ReporteServicio {
              Statement statement = conexion.createStatement();
              ResultSet rs = statement.executeQuery(sql)) {
             while (rs.next()) {
-                html.append("<tr><td>").append(rs.getString("folio")).append("</td>")
+                html.append("<tr><td>").append(HtmlUtils.htmlEscape(String.valueOf(rs.getString("folio")))).append("</td>")
                         .append("<td>").append(rs.getBigDecimal("total")).append("</td>")
-                        .append("<td>").append(rs.getString("estado")).append("</td></tr>");
+                        .append("<td>").append(HtmlUtils.htmlEscape(String.valueOf(rs.getString("estado")))).append("</td></tr>");
             }
         } catch (Exception error) {
-            html.append("<tr><td colspan='3'>").append(error.getMessage()).append("</td></tr>");
+            // Mensaje generico: no se devuelve el detalle interno del error al cliente
+            html.append("<tr><td colspan='3'>No fue posible generar el reporte</td></tr>");
         }
 
         html.append("</table>");
@@ -186,4 +190,4 @@ public class ReporteServicio {
         resultado.put("generadoEn", LocalDateTime.now());
         return resultado;
     }
-}
+}

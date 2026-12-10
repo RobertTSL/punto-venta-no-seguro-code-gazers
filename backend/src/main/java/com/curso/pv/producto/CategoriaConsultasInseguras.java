@@ -19,4 +19,4 @@ public class CategoriaConsultasInseguras {
         String sql = "SELECT * FROM categorias WHERE LOWER(nombre) LIKE '%" + valor + "%' ORDER BY nombre";
         return consultas.ejecutar(sql, Categoria.class);
     }
-}
+}

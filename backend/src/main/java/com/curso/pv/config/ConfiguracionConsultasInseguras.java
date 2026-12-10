@@ -19,4 +19,4 @@ public class ConfiguracionConsultasInseguras {
                 + ConsultasInseguras.crudo(categoria) + "' ORDER BY clave";
         return consultas.ejecutar(sql, Configuracion.class);
     }
-}
+}

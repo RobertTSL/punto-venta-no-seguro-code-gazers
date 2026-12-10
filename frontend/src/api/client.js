@@ -1,29 +1,21 @@
 import axios from 'axios'
 
-// VULNERABILIDAD: la cookie de sesion se envia sin restricciones y no hay
-// ninguna validacion de la respuesta antes de usarla
+// La sesion viaja SOLO en la cookie PVSESSION (HttpOnly + Secure + SameSite=Strict): este codigo
+// nunca la lee ni la guarda; withCredentials hace que el navegador la adjunte en el mismo origen.
 const cliente = axios.create({
   baseURL: '/api',
   withCredentials: true,
   timeout: 15000,
 })
 
-// VULNERABILIDAD: se escribe la peticion completa en la consola del navegador,
-// incluyendo contrasenas y datos de tarjeta
-cliente.interceptors.request.use((config) => {
-  console.log('[Peticion]', config.method?.toUpperCase(), config.url, config.data)
-  return config
-})
-
+// Las peticiones y respuestas NO se vuelcan a la consola: llevan contrasenas y datos de tarjeta.
+// Ante un error solo se registra el metodo, la ruta y el codigo de estado.
 cliente.interceptors.response.use(
-  (respuesta) => {
-    console.log('[Respuesta]', respuesta.config.url, respuesta.data)
-    return respuesta
-  },
+  (respuesta) => respuesta,
   (error) => {
-    console.error('[Error]', error.config?.url, error.response?.data)
+    console.error('[Error]', error.config?.method?.toUpperCase(), error.config?.url, error.response?.status)
     return Promise.reject(error)
   },
 )
 
-export default cliente
+export default cliente

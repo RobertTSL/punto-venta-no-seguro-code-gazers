@@ -1,5 +1,8 @@
 name: punto-venta-no-seguro
 
+# Hardening (ADR-011). Unica puerta de entrada: el frontend (nginx) en el puerto 5173.
+# El backend y MySQL no publican puertos: solo se alcanzan por la red interna de Docker.
+
 services:
 
   mysql:
@@ -7,23 +10,24 @@ services:
     container_name: pv-mysql
     restart: unless-stopped
     environment:
-      # VULNERABILIDAD: usuario root con password debil
-      MYSQL_ROOT_PASSWORD: root123
-      MYSQL_DATABASE: punto_venta
-      MYSQL_USER: app
-      MYSQL_PASSWORD: app123
+      # Sin usuario root utilizable: su clave se genera al azar (no la conoce nadie) y root solo puede
+      # conectarse desde dentro del contenedor. La aplicacion usa la cuenta MYSQL_APP_USER (solo sobre su base).
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-punto_venta}
+      MYSQL_USER: ${MYSQL_APP_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Define MYSQL_APP_PASSWORD en .env}
+    # local-infile=0: el servidor no puede leer archivos del disco con LOAD DATA LOCAL
     command: >
-      --local-infile=1
-      --log-bin-trust-function-creators=1
-      --skip-name-resolve=0
-    ports:
-      - "3307:3306"
+      --local-infile=0
+      --skip-symbolic-links
     volumes:
       - mysql-data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      # ping no necesita credenciales; por TCP solo responde cuando el servidor definitivo ya esta arriba
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -41,14 +45,31 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: root123
-    ports:
-      - "8080:8080"
+      # La aplicacion se conecta con la cuenta de privilegios acotados, nunca como root
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-punto_venta}?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_APP_USER:-app}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_APP_PASSWORD:?Define MYSQL_APP_PASSWORD en .env}
+      # Clave maestra del cifrado en reposo: sin ella el backend no arranca
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      APP_CRYPTO_KEY: ${APP_CRYPTO_KEY:?Define APP_CRYPTO_KEY en .env (openssl rand -base64 32)}
+      PAGADORA_API_KEY: ${PAGADORA_API_KEY:-}
+      PAGADORA_SECRET: ${PAGADORA_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      SMTP_USER: ${SMTP_USER:-admin@puntoventa.local}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      FACTURACION_API_TOKEN: ${FACTURACION_API_TOKEN:-}
+    # Sin "ports": el backend NO se publica en el host; solo el frontend lo alcanza (http://backend:8080)
+    expose:
+      - "8080"
+    # Proceso sin privilegios: sin capacidades de Linux y sin poder ganarlas despues
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Volumenes con nombre: heredan el dueno del usuario sin privilegios (con carpetas del host fallaria al escribir)
     volumes:
-      - ./backend/logs:/app/logs
-      - ./backend/uploads:/app/uploads
+      - backend-logs:/app/logs
+      - backend-uploads:/app/uploads
     networks:
       - pv-net
 
@@ -61,18 +82,27 @@ services:
     depends_on:
       - backend
     ports:
-      - "5173:80"
+      # Unica puerta: nginx sirve la SPA y reenvia /api/ al backend
+      - "5173:8080"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - pv-net
 
+  # Herramienta de administracion de la BD: NO arranca por defecto.
+  #   docker compose --profile herramientas up -d adminer   ->   http://localhost:8081  (servidor: mysql, usuario: app)
   adminer:
     image: adminer:5
     container_name: pv-adminer
     restart: unless-stopped
+    profiles:
+      - herramientas
     environment:
       ADMINER_DEFAULT_SERVER: mysql
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     depends_on:
       mysql:
         condition: service_healthy
@@ -81,6 +111,8 @@ services:
 
 volumes:
   mysql-data:
+  backend-logs:
+  backend-uploads:
 
 networks:
   pv-net:

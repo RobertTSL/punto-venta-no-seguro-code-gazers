@@ -39,4 +39,4 @@ public class ProductoConsultasInseguras {
         List<?> resultado = consultas.ejecutar(sql, Producto.class);
         return resultado.isEmpty() ? null : (Producto) resultado.get(0);
     }
-}
+}

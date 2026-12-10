@@ -21,4 +21,4 @@ public class MovimientoConsultasInseguras {
                 + "ORDER BY registrado_en DESC";
         return consultas.ejecutar(sql, MovimientoInventario.class);
     }
-}
+}

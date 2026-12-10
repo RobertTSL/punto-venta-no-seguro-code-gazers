@@ -1,0 +1,51 @@
+# SonarQube local para el analisis estatico. NO forma parte de la aplicacion (stack aparte).
+#
+#   docker compose -f docker-compose.sonar.yml up -d     ->  http://localhost:9000   (admin / admin; pide cambiar la clave)
+#   docker compose -f docker-compose.sonar.yml down      ->  lo apaga (los datos se conservan en volumenes)
+#
+# La clave de su base de datos sale de .env (SONAR_DB_PASSWORD), igual que los demas secretos.
+name: pv-sonar
+
+services:
+
+  sonar-db:
+    image: postgres:17-alpine
+    container_name: pv-sonar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_DB: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Define SONAR_DB_PASSWORD en .env}
+    volumes:
+      - sonar-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar -d sonar"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: pv-sonarqube
+    restart: unless-stopped
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?Define SONAR_DB_PASSWORD en .env}
+      # Solo desarrollo: evita exigir vm.max_map_count=262144 en el host (Docker Desktop / WSL2)
+      SONAR_SEARCH_JAVAADDITIONALOPTS: "-Dnode.store.allow_mmap=false"
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+
+volumes:
+  sonar-db:
+  sonar-data:
+  sonar-extensions:
+  sonar-logs:

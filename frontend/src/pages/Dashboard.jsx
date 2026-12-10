@@ -57,8 +57,8 @@ export default function Dashboard() {
         <ul>
           {stock.map((p) => (
             <li key={p.id}>
-              {/* VULNERABILIDAD (XSS almacenado): la descripcion se renderiza como HTML */}
-              <span dangerouslySetInnerHTML={{ __html: p.descripcion ?? '' }} /> — stock {p.stock}
+              {/* XSS corregido: se renderiza como texto, React escapa la salida */}
+              <span>{p.descripcion ?? ''}</span> — stock {p.stock}
             </li>
           ))}
         </ul>
@@ -87,4 +87,4 @@ const estilosTabla = {
   width: '100%',
   borderCollapse: 'collapse',
   textAlign: 'left',
-}
+}

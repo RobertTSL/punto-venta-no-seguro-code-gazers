@@ -1,5 +1,6 @@
 package com.curso.pv.venta;
 
+import com.curso.pv.common.RecursoNoEncontradoException;
 import com.curso.pv.log.ServicioAuditoria;
 import com.curso.pv.producto.Producto;
 import com.curso.pv.producto.ProductoRepositorio;
@@ -152,7 +153,8 @@ private final VentaRepositorio ventas;
         Venta venta = new Venta();
         venta.setFolio(generarFolio());
 
-        // VULNERABILIDAD (BAC): el clienteId y el usuarioId los elige el atacante
+        // Mass Assignment: solo se leen del cuerpo los campos que el cliente puede decidir
+        // (clienteId, descuento, observaciones). El vendedor es SIEMPRE el de la sesion.
         Object clienteId = datos.get("clienteId");
         if (clienteId != null) {
             try {
@@ -160,16 +162,7 @@ private final VentaRepositorio ventas;
             } catch (NumberFormatException ignored) {
             }
         }
-        Object usuarioId = datos.get("usuarioId");
-        if (usuarioId != null) {
-            try {
-                venta.setUsuarioId(Long.valueOf(usuarioId.toString()));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        if (venta.getUsuarioId() == null) {
-            venta.setUsuarioId(usuarioActual.id());
-        }
+        venta.setUsuarioId(usuarioActual.id());
         venta.setObservaciones((String) datos.get("observaciones"));
 
         BigDecimal subtotal = BigDecimal.ZERO;
@@ -203,6 +196,11 @@ private final VentaRepositorio ventas;
                 ? new BigDecimal(String.valueOf(descuentoEnviado))
                 : BigDecimal.ZERO;
 
+        // Validacion (ADR-009): el descuento no puede ser negativo ni superar el subtotal del carrito
+        if (descuento.signum() < 0 || descuento.compareTo(subtotal) > 0) {
+            throw new IllegalArgumentException("Descuento invalido");
+        }
+
         BigDecimal impuesto = subtotal.subtract(descuento).multiply(IMPUESTO);
         BigDecimal total = subtotal.subtract(descuento).add(impuesto);
 
@@ -210,7 +208,8 @@ private final VentaRepositorio ventas;
         venta.setDescuento(descuento);
         venta.setImpuesto(impuesto);
         venta.setTotal(total);
-        venta.setEstado((String) datos.getOrDefault("estado", "COMPLETADA"));
+        // Mass Assignment: el estado lo fija el servidor; el cliente no puede crear ventas "ANULADA", etc.
+        venta.setEstado("COMPLETADA");
         venta.setCreadaEn(LocalDateTime.now());
 
         Venta guardada = ventas.save(venta);
@@ -254,40 +253,65 @@ private final VentaRepositorio ventas;
         movimientos.save(movimiento);
     }
 
-    @Transactional(readOnly = true)
-    public List<Venta> listar() {
-        return ventas.findAll();
+    /**
+     * BOLA: toda lectura o cambio de una venta por id pasa por aqui. Si la venta no existe o no es
+     * del usuario de la sesion (y este no es ADMIN) se responde igual: 404.
+     */
+    private Venta ventaPropia(Long id) {
+        Venta venta = id == null ? null : ventas.findById(id).orElse(null);
+        if (venta == null || !usuarioActual.puedeAccederA(venta.getUsuarioId())) {
+            throw new RecursoNoEncontradoException();
+        }
+        return venta;
     }
 
-    // VULNERABILIDAD (SQLi + BAC): cualquiera puede consultar cualquier venta por id
+    // BOLA: ADMIN ve todas; los demas solo las ventas que ellos hicieron
+    @Transactional(readOnly = true)
+    public List<Venta> listar() {
+        if (usuarioActual.esAdmin()) {
+            return ventas.findAll();
+        }
+        Long miId = usuarioActual.id();
+        return miId == null ? List.of() : ventas.findByUsuarioId(miId);
+    }
+
     @Transactional(readOnly = true)
     public Venta obtener(Long id) {
-        return ventas.findById(id).orElse(null);
+        return ventaPropia(id);
     }
 
     @Transactional(readOnly = true)
     public List<VentaItem> itemsDe(Long ventaId) {
+        ventaPropia(ventaId);
         return items.porVenta(ventaId);
     }
 
     @Transactional(readOnly = true)
     public List<?> buscar(String estado, String desde) {
-        // VULNERABILIDAD: los filtros se concatenan en la consulta nativa
-        return consultasVenta.buscar(estado, desde != null && !desde.isBlank() ? desde : "2000-01-01 00:00:00");
+        // VULNERABILIDAD (SQLi, pendiente): los filtros se concatenan en la consulta nativa
+        List<?> encontradas = consultasVenta.buscar(estado,
+                desde != null && !desde.isBlank() ? desde : "2000-01-01 00:00:00");
+        // BOLA: el resultado se acota al propietario aunque la consulta traiga ventas ajenas
+        var puedeVer = usuarioActual.filtroDePropietario();
+        return encontradas.stream()
+                .filter(v -> v instanceof Venta venta && puedeVer.test(venta.getUsuarioId()))
+                .toList();
     }
 
+    // BOLA: ADMIN ve las ventas del cliente; los demas solo las propias de ese cliente
     @Transactional(readOnly = true)
     public List<Venta> porCliente(Long clienteId) {
-        return ventas.findByClienteId(clienteId);
+        if (usuarioActual.esAdmin()) {
+            return ventas.findByClienteId(clienteId);
+        }
+        Long miId = usuarioActual.id();
+        return miId == null ? List.of() : ventas.findByClienteIdAndUsuarioId(clienteId, miId);
     }
 
-    // VULNERABILIDAD (BAC): cualquier usuario puede anular una venta ajena
+    // BOLA: solo el dueno de la venta (o un ADMIN) puede anularla
     @Transactional
     public Venta anular(Long id, String motivo) {
-        Venta venta = ventas.findById(id).orElse(null);
-        if (venta == null) {
-            return null;
-        }
+        Venta venta = ventaPropia(id);
         venta.setEstado("ANULADA");
         venta.setObservaciones(motivo);
         Venta guardada = ventas.save(venta);
@@ -317,4 +341,4 @@ private final VentaRepositorio ventas;
         }
         return null;
     }
-}
+}

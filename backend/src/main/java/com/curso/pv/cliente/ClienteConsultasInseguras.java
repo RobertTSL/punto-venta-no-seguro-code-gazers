@@ -26,4 +26,4 @@ public class ClienteConsultasInseguras {
                 + "AND activo = true ORDER BY nombre";
         return consultas.ejecutar(sql, Cliente.class);
     }
-}
+}

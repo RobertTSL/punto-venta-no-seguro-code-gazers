@@ -81,8 +81,8 @@ export default function Productos() {
             <tr key={p.id}>
               <td>{p.sku}</td>
               <td>{p.nombre}</td>
-              {/* VULNERABILIDAD (XSS almacenado): descripcion sin escapar */}
-              <td dangerouslySetInnerHTML={{ __html: p.descripcion ?? '' }} />
+              {/* XSS corregido: se renderiza como texto, React escapa la salida */}
+              <td>{p.descripcion ?? ''}</td>
               <td>{p.precio}</td>
               <td>{p.stock}</td>
               <td>
@@ -101,4 +101,4 @@ export default function Productos() {
       </table>
     </div>
   )
-}
+}

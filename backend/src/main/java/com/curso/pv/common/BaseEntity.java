@@ -57,4 +57,4 @@ public abstract class BaseEntity {
     public void setActualizadoEn(LocalDateTime actualizadoEn) {
         this.actualizadoEn = actualizadoEn;
     }
-}
+}

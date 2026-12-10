@@ -26,11 +26,11 @@ export default function Pagos() {
     evento.preventDefault()
     setError(null)
     try {
-      // VULNERABILIDAD: los datos de la tarjeta viajan completos al backend
-      // y se guardan sin cifrar; ademas se imprimen en la consola del navegador
-      console.log('Datos de tarjeta enviados:', form)
+      // Los datos de la tarjeta se envian al backend (se cifran alli) y NO se imprimen en consola
       const { data } = await cliente.post('/pagos/procesar', form)
       setRespuesta(data)
+      // Se borran del estado del navegador en cuanto se envian
+      setForm({ ...form, numeroTarjeta: '', cvv: '', fechaVencimiento: '', titular: '' })
       cargar()
     } catch (e) {
       setError(e.response?.data ?? e.message)
@@ -40,7 +40,7 @@ export default function Pagos() {
   const buscarTarjeta = async (evento) => {
     evento.preventDefault()
     try {
-      // VULNERABILIDAD: permite enumerar los pagos guardados por numero de tarjeta
+      // Busqueda por numero completo: solo ADMIN (el servidor responde 403 al resto)
       const { data } = await cliente.get('/pagos/tarjeta', { params: { numero } })
       setPagos(data)
     } catch (e) {
@@ -79,17 +79,26 @@ export default function Pagos() {
               Numero de tarjeta
               <input
                 value={form.numeroTarjeta}
+                inputMode="numeric"
+                autoComplete="cc-number"
                 onChange={(e) => setForm({ ...form, numeroTarjeta: e.target.value })}
               />
             </label>
             <label>
               CVV
-              <input value={form.cvv} onChange={(e) => setForm({ ...form, cvv: e.target.value })} />
+              <input
+                type="password"
+                value={form.cvv}
+                inputMode="numeric"
+                autoComplete="cc-csc"
+                onChange={(e) => setForm({ ...form, cvv: e.target.value })}
+              />
             </label>
             <label>
               Vencimiento
               <input
                 value={form.fechaVencimiento}
+                autoComplete="cc-exp"
                 onChange={(e) => setForm({ ...form, fechaVencimiento: e.target.value })}
               />
             </label>
@@ -111,6 +120,7 @@ export default function Pagos() {
         <div style={{ background: '#dcfce7', padding: 12, borderRadius: 6 }}>
           Pago {String(respuesta.estado ?? 'procesado').toLowerCase()}
           {respuesta.referencia ? ` · ref. ${respuesta.referencia}` : ''}
+          {respuesta.tarjeta ? ` · ${respuesta.tarjeta}` : ''}
         </div>
       )}
 
@@ -120,7 +130,12 @@ export default function Pagos() {
         <h2>Pagos registrados</h2>
 
         <form onSubmit={buscarTarjeta} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-          <input placeholder="Buscar por numero de tarjeta" value={numero} onChange={(e) => setNumero(e.target.value)} />
+          <input
+            placeholder="Buscar por numero de tarjeta"
+            value={numero}
+            autoComplete="off"
+            onChange={(e) => setNumero(e.target.value)}
+          />
           <button type="submit">Buscar</button>
           <button type="button" onClick={cargar}>
             Ver todos
@@ -135,7 +150,6 @@ export default function Pagos() {
               <th>Metodo</th>
               <th>Titular</th>
               <th>Tarjeta</th>
-              <th>CVV</th>
               <th>Monto</th>
               <th>Estado</th>
               <th>Referencia</th>
@@ -148,9 +162,8 @@ export default function Pagos() {
                 <td>{p.ventaId}</td>
                 <td>{p.metodo}</td>
                 <td>{p.titular}</td>
-                {/* VULNERABILIDAD: PAN y CVV completos visibles para cualquiera */}
-                <td>{p.numeroTarjeta}</td>
-                <td>{p.cvv}</td>
+                {/* El servidor solo envia la tarjeta enmascarada: nunca el PAN ni el CVV */}
+                <td>{p.tarjeta ?? '—'}</td>
                 <td>{p.monto}</td>
                 <td>{p.estado}</td>
                 <td>{p.referencia}</td>
@@ -161,4 +174,4 @@ export default function Pagos() {
       </section>
     </div>
   )
-}
+}

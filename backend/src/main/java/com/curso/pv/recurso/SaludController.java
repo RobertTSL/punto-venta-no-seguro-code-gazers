@@ -17,4 +17,4 @@ public class SaludController {
                 "timestamp", LocalDateTime.now().toString()
         );
     }
-}
+}
