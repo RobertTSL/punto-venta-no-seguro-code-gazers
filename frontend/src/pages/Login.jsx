@@ -87,4 +87,4 @@ const estilos = {
     fontSize: '0.75rem',
     whiteSpace: 'pre-wrap',
   },
-}
+}

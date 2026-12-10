@@ -56,4 +56,4 @@ public class ReporteControlador {
     public Map<String, Object> porVendedor(@PathVariable Long usuarioId) {
         return servicio.ventasPorUsuario(usuarioId);
     }
-}
+}

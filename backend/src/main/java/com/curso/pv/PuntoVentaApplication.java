@@ -9,4 +9,4 @@ public class PuntoVentaApplication {
     public static void main(String[] args) {
         SpringApplication.run(PuntoVentaApplication.class, args);
     }
-}
+}

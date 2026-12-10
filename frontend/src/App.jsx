@@ -18,9 +18,8 @@ import Usuarios from './pages/Usuarios.jsx'
 import Diagnostico from './pages/Diagnostico.jsx'
 import NoEncontrado from './pages/NoEncontrado.jsx'
 
-// VULNERABILIDAD (BAC): el guard solo mira el rol guardado en localStorage,
-// que el usuario puede editar desde el navegador. La API tampoco valida nada,
-// asi que la proteccion es puramente cosmetica.
+// Este guard es solo UX: el rol sale de /auth/yo (servidor), no del cliente.
+// La proteccion real esta en SecurityConfig (el backend responde 401/403).
 function RutaProtegida({ children, soloAdmin = false }) {
   const { usuario, cargando, esAdmin } = useAuth()
 
@@ -58,7 +57,14 @@ function App() {
               <Route path="/facturas" element={<Facturas />} />
               <Route path="/facturas/:id" element={<FacturaDetalle />} />
               <Route path="/reportes" element={<Reportes />} />
-              <Route path="/diagnostico" element={<Diagnostico />} />
+              <Route
+                path="/diagnostico"
+                element={
+                  <RutaProtegida soloAdmin>
+                    <Diagnostico />
+                  </RutaProtegida>
+                }
+              />
               <Route
                 path="/usuarios"
                 element={
@@ -77,4 +83,4 @@ function App() {
   )
 }
 
-export default App
+export default App

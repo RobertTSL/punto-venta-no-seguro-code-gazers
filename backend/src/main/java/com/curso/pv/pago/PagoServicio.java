@@ -1,7 +1,11 @@
 package com.curso.pv.pago;
 
+import com.curso.pv.cifrado.Enmascarador;
+import com.curso.pv.common.RecursoNoEncontradoException;
+import com.curso.pv.cifrado.ServicioCifrado;
 import com.curso.pv.log.ServicioAuditoria;
 import com.curso.pv.security.UsuarioActual;
+import com.curso.pv.venta.Venta;
 import com.curso.pv.venta.VentaRepositorio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,49 +24,54 @@ public class PagoServicio {
 
     private static final Logger log = LoggerFactory.getLogger(PagoServicio.class);
 
-    // VULNERABILIDAD: credenciales de la pasarela escritas directamente en el codigo
-    private final String apiKey = "sk_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c";
-    private final String apiSecret = "s3cr3t-pasarela-que-nunca-deberia-estar-aqui";
+    // Las credenciales de la pasarela llegan por variables de entorno (ver application.yml y .env),
+    // nunca escritas en el codigo ni en el repositorio.
+    private final String apiKey;
 
     private final PagoRepositorio pagos;
-    private final PagoConsultasInseguras consultas;
     private final VentaRepositorio ventas;
     private final ServicioAuditoria auditoria;
     private final UsuarioActual usuarioActual;
+    private final ServicioCifrado cifrado;
 
     public PagoServicio(PagoRepositorio pagos,
-                        PagoConsultasInseguras consultas,
                         VentaRepositorio ventas,
                         ServicioAuditoria auditoria,
-                        UsuarioActual usuarioActual) {
+                        UsuarioActual usuarioActual,
+                        ServicioCifrado cifrado,
+                        @Value("${app.pasarela-api-key:}") String apiKey) {
         this.pagos = pagos;
-        this.consultas = consultas;
         this.ventas = ventas;
         this.auditoria = auditoria;
         this.usuarioActual = usuarioActual;
+        this.cifrado = cifrado;
+        this.apiKey = apiKey;
     }
 
     /**
-     * VULNERABILIDAD: la pasarela es simulada, pero el backend guarda el PAN y el
-     * CVV completos sin cifrar y devuelve la respuesta con toda la informacion.
-     * Tampoco hay validacion de tarjeta ni verificacion de firma de la peticion.
+     * La pasarela es simulada. Minimizacion de datos: el PAN se guarda CIFRADO (con sus ultimos 4
+     * y un indice ciego para buscar), el CVV se usa solo durante la autorizacion y se descarta
+     * (no se guarda, no se registra, no se devuelve) y la respuesta solo muestra la tarjeta enmascarada.
      */
     @Transactional
     public Map<String, Object> procesar(Map<String, Object> datos) {
         Map<String, Object> respuesta = new HashMap<>();
 
         Long ventaId = Long.valueOf(String.valueOf(datos.get("ventaId")));
+        // BOLA: solo se puede cobrar una venta propia (o cualquiera si eres ADMIN)
+        ventaPropia(ventaId);
         String metodo = (String) datos.getOrDefault("metodo", "TARJETA");
         String titular = (String) datos.get("titular");
         String numeroTarjeta = (String) datos.get("numeroTarjeta");
-        String cvv = (String) datos.get("cvv");
         String vencimiento = (String) datos.get("fechaVencimiento");
+        // datos.get("cvv") se ignora a proposito: nunca se persiste
 
-        // VULNERABILIDAD: datos de tarjeta escritos en el log del contenedor
-        log.info("Procesando pago con la pasarela apiKey={} apiSecret={} tarjeta={} cvv={} titular={}",
-                apiKey, apiSecret, numeroTarjeta, cvv, titular);
+        String digitos = Enmascarador.soloDigitos(numeroTarjeta);
+        String ultimos4 = Enmascarador.ultimos4(digitos);
 
-        // VULNERABILIDAD: no se valida que la venta exista ni que el monto coincida
+        // Solo metadatos: nada de PAN, CVV, titular ni credenciales en los logs
+        log.info("Procesando pago ventaId={} metodo={} tarjeta=****{}", ventaId, metodo, ultimos4);
+
         BigDecimal monto = datos.get("monto") != null
                 ? new BigDecimal(String.valueOf(datos.get("monto")))
                 : BigDecimal.ZERO;
@@ -71,51 +80,73 @@ public class PagoServicio {
         pago.setVentaId(ventaId);
         pago.setMetodo(metodo);
         pago.setTitular(titular);
-        pago.setNumeroTarjeta(numeroTarjeta);
-        pago.setCvv(cvv);
         pago.setFechaVencimiento(vencimiento);
+        if (digitos != null && !digitos.isEmpty()) {
+            pago.setNumeroTarjeta(digitos);
+            pago.setUltimos4(ultimos4);
+            pago.setNumeroTarjetaHash(cifrado.indiceCiego(digitos));
+        }
         pago.setMonto(monto);
         pago.setEstado("APROBADO");
         pago.setReferencia("TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
 
         Pago guardado = pagos.save(pago);
 
-        // VULNERABILIDAD: la auditoria almacena el payload con los datos de la tarjeta
+        // ServicioAuditoria redacta numeroTarjeta, cvv y demas campos sensibles del payload
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "PAGO", "VENTA",
                 ventaId, datos);
 
         respuesta.put("estado", guardado.getEstado());
         respuesta.put("referencia", guardado.getReferencia());
         respuesta.put("monto", guardado.getMonto());
-        // VULNERABILIDAD: se devuelve el numero completo de la tarjeta al cliente
-        respuesta.put("numeroTarjeta", guardado.getNumeroTarjeta());
-        respuesta.put("cvv", guardado.getCvv());
-        respuesta.put("apiKeyUtilizada", apiKey);
+        respuesta.put("tarjeta", guardado.getTarjetaEnmascarada());
         return respuesta;
     }
 
-    // VULNERABILIDAD: expone todos los pagos con PAN y CVV a cualquier solicitante
+    // BOLA: la venta debe existir y ser del usuario de la sesion; si no, 404 (igual que si no existiera)
+    private Venta ventaPropia(Long ventaId) {
+        Venta venta = ventaId == null ? null : ventas.findById(ventaId).orElse(null);
+        if (venta == null || !usuarioActual.puedeAccederA(venta.getUsuarioId())) {
+            throw new RecursoNoEncontradoException();
+        }
+        return venta;
+    }
+
+    // Pago ya no expone PAN, CVV ni vencimiento: solo la tarjeta enmascarada (ver Pago.getTarjetaEnmascarada)
+    // BOLA: ADMIN ve todos; los demas solo los pagos de sus propias ventas
     @Transactional(readOnly = true)
     public List<Pago> listar() {
-        return pagos.findAll();
+        if (usuarioActual.esAdmin()) {
+            return pagos.findAll();
+        }
+        Long miId = usuarioActual.id();
+        if (miId == null) {
+            return List.of();
+        }
+        List<Long> misVentas = ventas.findByUsuarioId(miId).stream().map(Venta::getId).toList();
+        return misVentas.isEmpty() ? List.of() : pagos.findByVentaIdIn(misVentas);
     }
 
     @Transactional(readOnly = true)
     public List<Pago> porVenta(Long ventaId) {
+        ventaPropia(ventaId);
         return pagos.findByVentaId(ventaId);
     }
 
-    // VULNERABILIDAD: permite enumerar las tarjetas guardadas en la base
+    // Busqueda por numero completo usando el indice ciego: sin SQL concatenado y sin PAN en claro en la BD
     @Transactional(readOnly = true)
-    public List<?> porTarjeta(String numero) {
-        return consultas.porTarjeta(numero);
+    public List<Pago> porTarjeta(String numero) {
+        String digitos = Enmascarador.soloDigitos(numero);
+        if (digitos == null || digitos.isEmpty()) {
+            return List.of();
+        }
+        return pagos.findByNumeroTarjetaHash(cifrado.indiceCiego(digitos));
     }
 
-    // VULNERABILIDAD: expone la configuracion de credenciales de la pasarela
+    // La clave de la pasarela solo se muestra enmascarada y el secreto no se expone
     public Map<String, Object> configuracionPasarela() {
         Map<String, Object> configuracion = new HashMap<>();
-        configuracion.put("apiKey", apiKey);
-        configuracion.put("apiSecret", apiSecret);
+        configuracion.put("apiKey", Enmascarador.parcial(apiKey));
         configuracion.put("endpoint", "https://api.pasarela-simulada.local/v1/cobros");
         configuracion.put("modo", "produccion");
         return configuracion;

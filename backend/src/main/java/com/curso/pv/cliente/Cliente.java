@@ -1,7 +1,9 @@
 package com.curso.pv.cliente;
 
 import com.curso.pv.common.BaseEntity;
+import com.curso.pv.cifrado.ConvertidorDatoPersonal;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
@@ -16,13 +18,19 @@ public class Cliente extends BaseEntity {
     @Column(name = "nombre", nullable = false)
     private String nombre;
 
-    @Column(name = "email")
+    // Cifrado en reposo (AES-256-GCM)
+    @Convert(converter = ConvertidorDatoPersonal.class)
+    @Column(name = "email", length = 512)
     private String email;
 
-    @Column(name = "telefono")
+    // Cifrado en reposo (AES-256-GCM)
+    @Convert(converter = ConvertidorDatoPersonal.class)
+    @Column(name = "telefono", length = 512)
     private String telefono;
 
-    @Column(name = "direccion")
+    // Cifrado en reposo (AES-256-GCM)
+    @Convert(converter = ConvertidorDatoPersonal.class)
+    @Column(name = "direccion", length = 1024)
     private String direccion;
 
     @Column(name = "activo", nullable = false)
@@ -75,4 +83,4 @@ public class Cliente extends BaseEntity {
     public void setActivo(Boolean activo) {
         this.activo = activo;
     }
-}
+}

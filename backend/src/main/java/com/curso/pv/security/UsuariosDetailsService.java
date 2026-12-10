@@ -30,7 +30,7 @@ public class UsuariosDetailsService implements UserDetailsService {
         // VULNERABILIDAD: no se verifica que el usuario este activo
         return User.withUsername(usuario.getUsername())
                 .password(usuario.getPassword())
-                .authorities(CodificadorEnClaro.autoridadesDe(usuario.getRol()))
+                .authorities(AutoridadesDeRol.autoridadesDe(usuario.getRol()))
                 .build();
     }
-}
+}

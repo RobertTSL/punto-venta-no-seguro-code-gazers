@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import cliente from '../api/client'
+import { useAuth } from '../auth/ContextoAuth.jsx'
 
 export default function Reportes() {
+  const { esAdmin } = useAuth()
   const [ventas, setVentas] = useState([])
   const [resumen, setResumen] = useState(null)
   const [tablas, setTablas] = useState([])
@@ -97,7 +99,7 @@ export default function Reportes() {
 
       <section>
         <h2>Estructura de la base de datos</h2>
-        <button onClick={verEstructura}>Ver tablas</button>
+        {esAdmin() && <button onClick={verEstructura}>Ver tablas</button>}
         {tablas.length > 0 && <pre>{JSON.stringify(tablas, null, 2)}</pre>}
       </section>
 
@@ -113,4 +115,4 @@ export default function Reportes() {
       {error && <pre style={{ color: 'crimson' }}>{JSON.stringify(error, null, 2)}</pre>}
     </div>
   )
-}
+}

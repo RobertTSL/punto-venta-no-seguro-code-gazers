@@ -1,5 +1,9 @@
 package com.curso.pv.cliente;
 
+import com.curso.pv.common.SoloAdmin;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,28 +32,29 @@ public class ClienteControlador {
     }
 
     @GetMapping("/buscar")
-    public List<?> buscar(@RequestParam String texto) {
+    public List<?> buscar(@RequestParam @Size(max = 100, message = "maximo 100 caracteres") String texto) {
         // VULNERABILIDAD (SQLi): no se sanea el parametro
         return servicio.buscar(texto);
     }
 
     @GetMapping("/{id}")
-    public Cliente obtener(@PathVariable Long id) {
+    public Cliente obtener(@PathVariable @Positive Long id) {
         return servicio.obtener(id);
     }
 
     @PostMapping
-    public Cliente crear(@RequestBody Cliente cliente) {
-        return servicio.crear(cliente);
+    public Cliente crear(@Valid @RequestBody ClienteDto cliente) {
+        return servicio.crear(cliente.aEntidad());
     }
 
     @PutMapping("/{id}")
-    public Cliente actualizar(@PathVariable Long id, @RequestBody Cliente cliente) {
-        return servicio.actualizar(id, cliente);
+    public Cliente actualizar(@PathVariable @Positive Long id, @Valid @RequestBody ClienteDto cliente) {
+        return servicio.actualizar(id, cliente.aEntidad());
     }
 
+    @SoloAdmin
     @DeleteMapping("/{id}")
-    public void eliminar(@PathVariable Long id) {
+    public void eliminar(@PathVariable @Positive Long id) {
         servicio.eliminar(id);
     }
-}
+}

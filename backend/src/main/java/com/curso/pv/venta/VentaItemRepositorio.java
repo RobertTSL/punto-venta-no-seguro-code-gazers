@@ -10,4 +10,4 @@ public interface VentaItemRepositorio extends JpaRepository<VentaItem, Long> {
 
     @Query("SELECT i FROM VentaItem i WHERE i.ventaId = :ventaId")
     List<VentaItem> porVenta(@Param("ventaId") Long ventaId);
-}
+}

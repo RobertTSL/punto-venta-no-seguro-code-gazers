@@ -8,4 +8,4 @@ export default function NoEncontrado() {
       <Link to="/">Volver al inicio</Link>
     </div>
   )
-}
+}

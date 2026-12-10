@@ -1,18 +1,25 @@
 server:
   port: 8080
   error:
-    include-stacktrace: always
-    include-message: always
-    include-exception: true
+    # Nunca se devuelve al cliente el stack trace, el mensaje ni la clase de la excepcion
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+    include-binding-errors: never
   servlet:
     session:
       cookie:
         name: PVSESSION
-        http-only: false
-        secure: false
-        same-site: lax
-      timeout: 30d
-      persistent: true
+        # HttpOnly: JavaScript (y por tanto un XSS) no puede leer la cookie con document.cookie
+        http-only: true
+        # Secure: el navegador solo la envia por HTTPS (Chrome y Firefox la aceptan en http://localhost).
+        # Si sirves el POS por HTTP desde otra IP, pon COOKIE_SECURE=false SOLO para pruebas locales.
+        secure: ${COOKIE_SECURE:true}
+        # Strict: no viaja en peticiones iniciadas desde otros sitios (mitiga CSRF)
+        same-site: strict
+      # Expira por inactividad en 30 minutos (antes 30 dias) y no se guarda en disco al reiniciar
+      timeout: 30m
+      persistent: false
   tomcat:
     max-http-form-post-size: 50MB
 
@@ -22,15 +29,18 @@ spring:
 
   datasource:
     url: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root123
+    # Credenciales de la BD por variables de entorno (docker-compose / .env), no en el repositorio.
+    # Cuenta "app" con privilegios solo sobre esta base: la aplicacion nunca se conecta como root (ADR-011)
+    username: ${SPRING_DATASOURCE_USERNAME:app}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
-    format-sql: true
+    # El SQL (con datos) no se imprime en la consola
+    show-sql: false
+    format-sql: false
     open-in-view: true
     properties:
       hibernate:
@@ -41,38 +51,47 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
 
-  security:
-    user:
-      name: root
-      password: root
 
 app:
-  # VULNERABILIDAD: secretos y credenciales de la pasarela hardcodeadas en el codigo
-  pasarela-api-key: sk_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c
-  pasarela-secret: "s3cr3t-pasarela-que-nunca-deberia-estar-aqui"
-  jwt-secret: "clave-jwt-insegura-de-larga-utilizada-para-firmar-tokens"
-  admin-email: admin@puntoventa.local
-  smtp-password: "correo-admin-2024"
+  # Clave maestra de cifrado en reposo (AES-256, 32 bytes en Base64). OBLIGATORIA: sin ella la
+  # aplicacion no arranca. Genera una con:  openssl rand -base64 32   y guardala en .env
+  crypto:
+    key: ${APP_CRYPTO_KEY:}
+  # Secretos y credenciales por variables de entorno (.env): nada de esto vive en el codigo
+  pasarela-api-key: ${PAGADORA_API_KEY:}
+  pasarela-secret: ${PAGADORA_SECRET:}
+  jwt-secret: ${JWT_SECRET:}
+  admin-email: ${SMTP_USER:admin@puntoventa.local}
+  smtp-password: ${SMTP_PASSWORD:}
   entorno: "produccion"
+  integraciones:
+    # FIX (SSRF): unicos dominios a los que el servidor puede salir (separados por coma).
+    # Agrega aqui los dominios reales de tus proveedores.
+    hosts-permitidos: "example.com"
   facturacion:
-    api-token: "tok_9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+    api-token: ${FACTURACION_API_TOKEN:}
 
 management:
   endpoints:
+    # Actuator minimo (ADR-011): todo deshabilitado por defecto y solo "health" encendido y expuesto.
+    # /env, /configprops, /heapdump, /beans, /loggers, /mappings... no existen ni para un ADMIN.
+    access:
+      default: none
     web:
       exposure:
-        include: "*"
+        include: "health"
   endpoint:
     health:
-      show-details: always
+      access: read-only
+      show-details: never
   info:
     env:
-      enabled: true
+      enabled: false
 
 logging:
   level:
     root: INFO
-    com.curso.pv: DEBUG
-    org.hibernate.SQL: DEBUG
+    com.curso.pv: INFO
+    org.hibernate.SQL: WARN
   file:
-    name: /app/logs/punto-venta.log
+    name: /app/logs/punto-venta.log

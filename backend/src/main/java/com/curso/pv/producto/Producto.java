@@ -126,4 +126,4 @@ public class Producto extends BaseEntity {
     public void setActivo(Boolean activo) {
         this.activo = activo;
     }
-}
+}

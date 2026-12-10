@@ -10,14 +10,14 @@ export default function FacturaDetalle() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    // VULNERABILIDAD (BAC): la API no verifica que la venta pertenezca al usuario
+    // El servidor responde 404 si la venta no es del usuario (BOLA, ADR-007)
     cliente
       .get(`/ventas/${id}`)
       .then((r) => setVenta(r.data))
       .catch((e) => setError(e.response?.data ?? e.message))
 
     cliente.get(`/ventas/${id}/items`).then((r) => setItems(r.data)).catch(() => {})
-    // VULNERABILIDAD: devuelve los datos de tarjeta asociados a la venta
+    // Los pagos llegan con la tarjeta enmascarada (sin PAN ni CVV)
     cliente.get(`/pagos/venta/${id}`).then((r) => setPagos(r.data)).catch(() => {})
   }, [id])
 
@@ -55,8 +55,8 @@ export default function FacturaDetalle() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                {/* VULNERABILIDAD (XSS almacenado): la descripcion del item viene de la DB */}
-                <td dangerouslySetInnerHTML={{ __html: i.descripcion ?? '' }} />
+                {/* XSS corregido: se renderiza como texto, React escapa la salida */}
+                <td>{i.descripcion ?? ''}</td>
                 <td>{i.cantidad}</td>
                 <td>{i.precioUnit}</td>
                 <td>{i.subtotal}</td>
@@ -74,8 +74,8 @@ export default function FacturaDetalle() {
       {venta.observaciones && (
         <section>
           <h2>Observaciones</h2>
-          {/* VULNERABILIDAD (XSS almacenado): se renderiza como HTML */}
-          <p dangerouslySetInnerHTML={{ __html: venta.observaciones }} />
+          {/* XSS corregido: se renderiza como texto, React escapa la salida */}
+          <p>{venta.observaciones}</p>
         </section>
       )}
 
@@ -84,11 +84,11 @@ export default function FacturaDetalle() {
         <ul>
           {pagos.map((p) => (
             <li key={p.id}>
-              {p.metodo} — {p.monto} — {p.estado} — tarjeta {p.numeroTarjeta} (cvv {p.cvv})
+              {p.metodo} — {p.monto} — {p.estado} — {p.tarjeta ? `tarjeta ${p.tarjeta}` : ''}
             </li>
           ))}
         </ul>
       </section>
     </div>
   )
-}
+}

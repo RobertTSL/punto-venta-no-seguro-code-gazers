@@ -7,4 +7,4 @@ import java.util.List;
 public interface MovimientoInventarioRepositorio extends JpaRepository<MovimientoInventario, Long> {
 
     List<MovimientoInventario> findByProductoId(Long productoId);
-}
+}

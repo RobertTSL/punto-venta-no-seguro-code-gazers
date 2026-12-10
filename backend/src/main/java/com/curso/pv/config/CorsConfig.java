@@ -24,4 +24,4 @@ public class CorsConfig {
         fuente.registerCorsConfiguration("/**", configuracion);
         return new CorsFilter(fuente);
     }
-}
+}

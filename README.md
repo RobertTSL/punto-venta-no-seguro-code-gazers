@@ -5,7 +5,8 @@ Proyecto de un punto de venta para el curso de cyberseguridad aplicada que tiene
 
 ```
 punto-venta-no-seguro/
-├─ docker-compose.yml       # mysql + backend + frontend + adminer
+├─ docker-compose.yml       # mysql + backend + frontend (+ adminer con --profile herramientas)
+├─ docker-compose.sonar.yml # SonarQube local para el analisis estatico (stack aparte)
 ├─ .env.example
 ├─ backend/                 # Spring Boot 4.1.0 + Java 21 (Maven Wrapper)
 ├─ frontend/                # React 19 + Vite 6
@@ -15,17 +16,27 @@ punto-venta-no-seguro/
 ## Puesta en marcha
 
 ```bash
+cp .env.example .env            # y cambia los valores (el archivo .env no se sube a git)
+openssl rand -base64 32         # genera la clave maestra y pegala como APP_CRYPTO_KEY en .env
 docker compose up --build
 ```
+
+`APP_CRYPTO_KEY` es obligatoria: sin ella `docker compose` y el backend se niegan a arrancar. **Respaldala**: si la
+pierdes, los datos cifrados (tarjetas, datos de clientes, secretos) no se pueden recuperar.
+
+Al arrancar, el backend migra los datos existentes (hashea contraseñas, cifra tarjetas/clientes/secretos, elimina CVV y
+redacta la auditoría). Si venias de una version anterior, **borra `backend/logs/`**: puede contener contraseñas y tarjetas.
 
 | Servicio | URL | Credenciales |
 |---|---|---|
 | Frontend | http://localhost:5173 | - |
-| Backend API | http://localhost:8080/api/salud | - |
-| Adminer (BD) | http://localhost:8081 | servidor `mysql`, usuario `root`, password `root123` |
-| MySQL (host) | localhost:3307 | `root` / `root123` |
+| API (por el frontend) | http://localhost:5173/api/salud | - |
+| SonarQube (opcional) | http://localhost:9000 | `docker compose -f docker-compose.sonar.yml up -d` (ver `docs/sonarqube-y-hardening.md`) |
+| Adminer (opcional) | http://localhost:8081 | `docker compose --profile herramientas up -d adminer`; servidor `mysql`, usuario `app`, la clave de `MYSQL_APP_PASSWORD` en tu `.env` |
 
-Usuarios sembrados (VULNERABILIDAD: passwords en texto plano):
+El backend y MySQL **no publican puertos** en tu equipo: la unica puerta es el frontend (nginx), que reenvia `/api/` al backend (ADR-011).
+
+Usuarios sembrados (el seed.sql los trae en claro por ser datos de demostración; el backend los convierte a hash BCrypt en el primer arranque):
 - `admin` / `admin` (ADMIN)
 - `vendedor` / `vendedor` (VENDEDOR)
 - `cajero` / `cajero` (VENDEDOR)
@@ -88,7 +99,7 @@ tiene escritas en `application.yml` (VULNERABILIDAD: configuración en código).
 - No aplica cifrado en reposo.
 - No gestiona de forma segura las sesiones.
 - Maneja las variables de configuración directamente en código.
-- Utiliza el usuario root para conectarse con la bd
+- ~~Utiliza el usuario root para conectarse con la bd~~ (corregido, ADR-011)
 - Permite manipular el precio de los productos desde el carrito
 - Path traversal en la carga de imágenes de producto
 - Contraseñas viajando en la URL

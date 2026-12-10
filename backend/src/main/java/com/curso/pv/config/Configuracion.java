@@ -1,6 +1,8 @@
 package com.curso.pv.config;
 
+import com.curso.pv.cifrado.ConvertidorSecreto;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -20,7 +22,8 @@ public class Configuracion {
     @Column(name = "clave", nullable = false, unique = true)
     private String clave;
 
-    // VULNERABILIDAD: los secretos se guardan sin cifrar en la base de datos
+    // Cifrado en reposo (AES-256-GCM): un volcado de la BD no revela los secretos
+    @Convert(converter = ConvertidorSecreto.class)
     @Column(name = "valor", columnDefinition = "TEXT")
     private String valor;
 
@@ -69,4 +72,4 @@ public class Configuracion {
     public void setActualizadoEn(LocalDateTime actualizadoEn) {
         this.actualizadoEn = actualizadoEn;
     }
-}
+}

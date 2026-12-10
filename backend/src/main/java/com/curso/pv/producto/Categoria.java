@@ -31,4 +31,4 @@ public class Categoria extends BaseEntity {
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
     }
-}
+}
