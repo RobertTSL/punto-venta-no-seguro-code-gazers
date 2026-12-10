@@ -55,7 +55,11 @@ public class ProductoServicio {
     // VULNERABILIDAD (SQLi): los limites de precio se interpolan sin validar
     @Transactional(readOnly = true)
     public List<?> buscarPorRango(String minimo, String maximo) {
-        return consultas.buscarPorRango(minimo, maximo);
+        // La consulta ahora usa parametros JPA (BigDecimal), no concatenacion
+        // convierto el texto a numero aqui, con valores por defecto si viene vacio.
+        BigDecimal min = (minimo == null || minimo.isBlank()) ? BigDecimal.ZERO : new BigDecimal(minimo.trim());
+        BigDecimal max = (maximo == null || maximo.isBlank()) ? new BigDecimal("1000000000") : new BigDecimal(maximo.trim());
+        return consultas.buscarPorRango(min, max);
     }
 
     @Transactional(readOnly = true)
@@ -145,4 +149,4 @@ public class ProductoServicio {
             throw new RuntimeException("No se pudo guardar la imagen: " + error.getMessage(), error);
         }
     }
-}
+}

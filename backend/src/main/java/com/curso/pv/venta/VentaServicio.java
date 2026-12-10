@@ -76,7 +76,7 @@ private final VentaRepositorio ventas;
         request.getSession(true).setAttribute("carrito", new ArrayList<>());
     }
 
-    public List> agregarAlCarrito(Long productoId, Integer cantidad,
+    public List<Map<String, Object>> agregarAlCarrito(Long productoId, Integer cantidad,
                                   BigDecimal precioCliente, HttpServletRequest request) {
         Producto producto = productos.findById(productoId)
                 .orElseThrow(com.curso.pv.common.RecursoNoEncontradoException::new);
@@ -89,7 +89,7 @@ private final VentaRepositorio ventas;
 
         // Usar siempre el precio oficial registrado en la BD, ignorando precioCliente
         BigDecimal precioOficial = producto.getPrecio();
-        List> carrito = carritoDe(request);
+        List<Map<String, Object>> carrito = carritoDe(request);
 
         Map<String, Object> linea = new HashMap<>();
         linea.put("productoId", productoId);
