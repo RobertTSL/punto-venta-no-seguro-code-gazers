@@ -82,16 +82,28 @@ public class UsuarioServicio {
             return null;
         }
         existente.setUsername(datos.getUsername());
-        // Contrasena vacia = no cambiarla (el cliente ya no recibe la actual); si viene, se guarda con hash
         if (datos.getPassword() != null && !datos.getPassword().isBlank()) {
             existente.setPassword(codificador.encode(datos.getPassword()));
         }
         existente.setNombre(datos.getNombre());
         existente.setEmail(datos.getEmail());
-        // VULNERABILIDAD (BAC): cualquiera puede cambiar el rol de otro usuario
-        // sin comprobar que sea administrador ni que el id le pertenezca
-        existente.setRol(datos.getRol());
-        existente.setActivo(datos.getActivo());
+
+        // Solo actualizar rol/activo si vienen explícitos y con valores válidos
+        if (datos.getRol() != null && List.of("ADMIN", "VENDEDOR").contains(datos.getRol())) {
+            // Evitar que un administrador se quite su propio rol ADMIN accidentalmente
+            if (id.equals(usuarioActual.id()) && "ADMIN".equalsIgnoreCase(existente.getRol())
+                    && !"ADMIN".equalsIgnoreCase(datos.getRol())) {
+                throw new IllegalArgumentException("No puedes retirar tu propio rol ADMIN");
+            }
+            existente.setRol(datos.getRol());
+        }
+        if (datos.getActivo() != null) {
+            if (id.equals(usuarioActual.id()) && Boolean.FALSE.equals(datos.getActivo())) {
+                throw new IllegalArgumentException("No puedes desactivar tu propia cuenta");
+            }
+            existente.setActivo(datos.getActivo());
+        }
+
         Usuario guardado = repositorio.save(existente);
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "ACTUALIZAR", "USUARIO", id, resumen(guardado));
         return guardado;
@@ -99,8 +111,12 @@ public class UsuarioServicio {
 
     @Transactional
     public void eliminar(Long id) {
-        // VULNERABILIDAD: no se valida que exista ni que el usuario tenga permisos
-        repositorio.deleteById(id);
+        if (id.equals(usuarioActual.id())) {
+            throw new IllegalArgumentException("No puedes eliminar tu propio usuario");
+        }
+        Usuario existente = repositorio.findById(id)
+                .orElseThrow(com.curso.pv.common.RecursoNoEncontradoException::new);
+        repositorio.delete(existente);
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "ELIMINAR", "USUARIO", id, Map.of("id", id));
     }
 
@@ -117,4 +133,4 @@ public class UsuarioServicio {
         detalle.put("id", id);
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "CAMBIAR_PASSWORD", "USUARIO", id, detalle);
     }
-}
+}

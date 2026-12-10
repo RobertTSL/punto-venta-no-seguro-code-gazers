@@ -6,24 +6,20 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 /**
- * VULNERABILIDAD (SQLi): la busqueda de clientes concatena el texto del cliente.
- * Ademas el endpoint es publico, por lo que cualquiera puede enumerar la base
- * de clientes (nombre, documento, email y telefono).
  */
 @Repository
 public class ClienteConsultasInseguras {
 
-    private final ConsultasInseguras consultas;
+    @PersistenceContext
+    private EntityManager em;
 
-    public ClienteConsultasInseguras(ConsultasInseguras consultas) {
-        this.consultas = consultas;
+    public List<Cliente> buscar(String texto) {
+        String filtro = texto == null ? "" : texto.toLowerCase();
+        return em.createQuery(
+                        "SELECT c FROM Cliente c "
+                                + "WHERE (LOWER(c.nombre) LIKE :patron OR LOWER(c.documento) LIKE :patron) "
+                                + "AND c.activo = true ORDER BY c.nombre", Cliente.class)
+                .setParameter("patron", "%" + filtro + "%")
+                .getResultList();
     }
-
-    public List<?> buscar(String texto) {
-        String valor = ConsultasInseguras.crudo(texto);
-        String sql = "SELECT * FROM clientes "
-                + "WHERE (LOWER(nombre) LIKE '%" + valor + "%' OR documento LIKE '%" + valor + "%') "
-                + "AND activo = true ORDER BY nombre";
-        return consultas.ejecutar(sql, Cliente.class);
-    }
-}
+}

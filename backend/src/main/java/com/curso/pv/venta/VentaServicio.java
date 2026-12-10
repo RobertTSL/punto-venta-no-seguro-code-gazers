@@ -76,20 +76,26 @@ private final VentaRepositorio ventas;
         request.getSession(true).setAttribute("carrito", new ArrayList<>());
     }
 
-    /**
-     * VULNERABILIDAD: al agregar al carrito se guarda el precio que envia el
-     * cliente, sin contrastarlo con el precio real del producto en la base.
-     */
-    @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> agregarAlCarrito(Long productoId, Integer cantidad,
-                                                       BigDecimal precioCliente, HttpServletRequest request) {
-        List<Map<String, Object>> carrito = carritoDe(request);
+    public List> agregarAlCarrito(Long productoId, Integer cantidad,
+                                  BigDecimal precioCliente, HttpServletRequest request) {
+        Producto producto = productos.findById(productoId)
+                .orElseThrow(com.curso.pv.common.RecursoNoEncontradoException::new);
+        if (!Boolean.TRUE.equals(producto.getActivo())) {
+            throw new IllegalArgumentException("Producto no disponible");
+        }
+        if (producto.getStock() < cantidad) {
+            throw new IllegalArgumentException("Stock insuficiente");
+        }
+
+        // Usar siempre el precio oficial registrado en la BD, ignorando precioCliente
+        BigDecimal precioOficial = producto.getPrecio();
+        List> carrito = carritoDe(request);
 
         Map<String, Object> linea = new HashMap<>();
         linea.put("productoId", productoId);
         linea.put("cantidad", cantidad);
-        linea.put("precioUnit", precioCliente);
-        linea.put("subtotal", precioCliente.multiply(BigDecimal.valueOf(cantidad)));
+        linea.put("precioUnit", precioOficial);
+        linea.put("subtotal", precioOficial.multiply(BigDecimal.valueOf(cantidad)));
         carrito.add(linea);
 
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "AGREGAR_CARRITO", "PRODUCTO",
@@ -169,25 +175,32 @@ private final VentaRepositorio ventas;
         List<VentaItem> detalles = new ArrayList<>();
 
         for (Map<String, Object> linea : carrito) {
-            Object precio = linea.get("precioUnit");
-            BigDecimal precioUnit = precio instanceof BigDecimal bd
-                    ? bd
-                    : new BigDecimal(String.valueOf(precio));
             Object cantidad = linea.get("cantidad");
             int cant = cantidad instanceof Integer i ? i : Integer.parseInt(String.valueOf(cantidad));
             Long productoId = Long.valueOf(String.valueOf(linea.get("productoId")));
+
+            Producto producto = productos.findById(productoId)
+                    .orElseThrow(com.curso.pv.common.RecursoNoEncontradoException::new);
+            if (!Boolean.TRUE.equals(producto.getActivo())) {
+                throw new IllegalArgumentException("Producto no disponible: " + producto.getSku());
+            }
+            if (producto.getStock() < cant) {
+                throw new IllegalArgumentException("Stock insuficiente para el producto " + producto.getSku());
+            }
+
+            // Precio oficial desde la base de datos al momento del checkout
+            BigDecimal precioUnit = producto.getPrecio();
 
             VentaItem item = new VentaItem();
             item.setProductoId(productoId);
             item.setCantidad(cant);
             item.setPrecioUnit(precioUnit);
             item.setSubtotal(precioUnit.multiply(BigDecimal.valueOf(cant)));
-
-            Producto producto = productos.findById(productoId).orElse(null);
-            item.setDescripcion(producto != null ? producto.getNombre() : "Producto " + productoId);
+            item.setDescripcion(producto.getNombre());
 
             subtotal = subtotal.add(item.getSubtotal());
             detalles.add(item);
+
         }
 
         // VULNERABILIDAD: el descuento lo aplica el cliente sin limite
@@ -231,13 +244,13 @@ private final VentaRepositorio ventas;
     }
 
     private void descontarStock(VentaItem item, Long ventaId) {
-        Producto producto = productos.findById(item.getProductoId()).orElse(null);
-        if (producto == null) {
-            return;
-        }
+        Producto producto = productos.findById(item.getProductoId())
+                .orElseThrow(com.curso.pv.common.RecursoNoEncontradoException::new);
         int anterior = producto.getStock();
-        // VULNERABILIDAD: el stock puede quedar negativo sin ninguna validacion
         int nuevo = anterior - item.getCantidad();
+        if (nuevo < 0) {
+            throw new IllegalArgumentException("Stock insuficiente para el producto " + producto.getSku());
+        }
         producto.setStock(nuevo);
         productos.save(producto);
 
@@ -321,13 +334,20 @@ private final VentaRepositorio ventas;
 
     @Transactional(readOnly = true)
     public List<MovimientoInventario> movimientosDe(Long productoId) {
-        return movimientos.findByProductoId(productoId);
+        var puedeVer = usuarioActual.filtroDePropietario();
+        return movimientos.findByProductoId(productoId).stream()
+                .filter(m -> puedeVer.test(m.getUsuarioId()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<?> buscarMovimientos(String tipo, String desde) {
-        // VULNERABILIDAD: los filtros se concatenan en la consulta nativa
-        return consultasMovimiento.buscar(tipo, desde != null && !desde.isBlank() ? desde : "2000-01-01 00:00:00");
+        var puedeVer = usuarioActual.filtroDePropietario();
+        return consultasMovimiento.buscar(tipo,
+                        desde != null && !desde.isBlank() ? desde : "2000-01-01 00:00:00")
+                .stream()
+                .filter(m -> m instanceof MovimientoInventario mov && puedeVer.test(mov.getUsuarioId()))
+                .toList();
     }
 
     private String generarFolio() {
@@ -341,4 +361,4 @@ private final VentaRepositorio ventas;
         }
         return null;
     }
-}
+}

@@ -8,17 +8,20 @@ import java.util.List;
 @Repository
 public class MovimientoConsultasInseguras {
 
-    private final ConsultasInseguras consultas;
+    @PersistenceContext
+    private EntityManager em;
 
-    public MovimientoConsultasInseguras(ConsultasInseguras consultas) {
-        this.consultas = consultas;
-    }
+    public List<MovimientoInventario> buscar(String tipo, String desde) {
+        String filtroTipo = tipo == null ? "" : tipo;
+        String filtroDesde = (desde == null || desde.isBlank()) ? "2000-01-01 00:00:00" : desde;
 
-    public List<?> buscar(String tipo, String desde) {
-        String sql = "SELECT * FROM movimientos_inventario "
-                + "WHERE tipo = '" + ConsultasInseguras.crudo(tipo) + "' "
-                + "AND registrado_en >= '" + ConsultasInseguras.crudo(desde) + "' "
-                + "ORDER BY registrado_en DESC";
-        return consultas.ejecutar(sql, MovimientoInventario.class);
+        return em.createQuery(
+                        "SELECT m FROM MovimientoInventario m "
+                                + "WHERE (:tipo = '' OR m.tipo = :tipo) "
+                                + "AND m.registradoEn >= :desde "
+                                + "ORDER BY m.registradoEn DESC", MovimientoInventario.class)
+                .setParameter("tipo", filtroTipo)
+                .setParameter("desde", filtroDesde)
+                .getResultList();
     }
-}
+}

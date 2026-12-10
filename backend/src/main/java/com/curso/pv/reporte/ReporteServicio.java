@@ -29,8 +29,7 @@ public class ReporteServicio {
     }
 
     /**
-     * VULNERABILIDAD (SQLi): la consulta nativa se arma concatenando los filtros
-     * que llegan del cliente. Un attacker puede inyectar cualquier sentencia.
+     *
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> ventasPorPeriodo(String desde, String hasta, String estado) {
@@ -38,28 +37,31 @@ public class ReporteServicio {
 
         String sql = "SELECT v.id, v.folio, v.total, v.estado, v.creada_en "
                 + "FROM ventas v "
-                + "WHERE v.creada_en >= '" + desde + "' "
-                + "AND (v.estado = '" + estado + "' OR v.estado IS NOT NULL) "
+                + "WHERE v.creada_en >= ? "
+                + "AND (? = '' OR v.estado = ?) "
                 + "ORDER BY v.creada_en DESC";
 
         try (Connection conexion = dataSource.getConnection();
-             Statement statement = conexion.createStatement();
-             ResultSet rs = statement.executeQuery(sql)) {
+             PreparedStatement ps = conexion.prepareStatement(sql)) {
+            String filtroEstado = estado == null ? "" : estado;
+            ps.setString(1, desde);
+            ps.setString(2, filtroEstado);
+            ps.setString(3, filtroEstado);
 
-            while (rs.next()) {
-                Map<String, Object> fila = new HashMap<>();
-                fila.put("id", rs.getLong("id"));
-                fila.put("folio", rs.getString("folio"));
-                fila.put("total", rs.getBigDecimal("total"));
-                fila.put("estado", rs.getString("estado"));
-                fila.put("fecha", rs.getTimestamp("creada_en"));
-                resultado.add(fila);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Object> fila = new HashMap<>();
+                    fila.put("id", rs.getLong("id"));
+                    fila.put("folio", rs.getString("folio"));
+                    fila.put("total", rs.getBigDecimal("total"));
+                    fila.put("estado", rs.getString("estado"));
+                    fila.put("fecha", rs.getTimestamp("creada_en"));
+                    resultado.add(fila);
+                }
             }
         } catch (Exception error) {
-            // VULNERABILIDAD: el detalle de la excepcion SQL se devuelve al cliente
             Map<String, Object> fallo = new HashMap<>();
-            fallo.put("error", error.getMessage());
-            fallo.put("sql", sql);
+            fallo.put("error", "No fue posible consultar las ventas");
             resultado.add(fallo);
         }
 
@@ -190,4 +192,4 @@ public class ReporteServicio {
         resultado.put("generadoEn", LocalDateTime.now());
         return resultado;
     }
-}
+}

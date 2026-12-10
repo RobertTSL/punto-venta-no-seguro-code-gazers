@@ -26,12 +26,14 @@ public class ProductoConsultasInseguras {
         return consultas.ejecutar(sql, Producto.class);
     }
 
-    public List<?> buscarPorRango(String minimo, String maximo) {
-        String sql = "SELECT * FROM productos "
-                + "WHERE precio >= '" + ConsultasInseguras.crudo(minimo) + "' "
-                + "AND precio <= '" + ConsultasInseguras.crudo(maximo) + "' "
-                + "AND activo = true ORDER BY precio DESC";
-        return consultas.ejecutar(sql, Producto.class);
+    public List<Producto> buscarPorRango(BigDecimal minimo, BigDecimal maximo) {
+        return em.createQuery(
+                        "SELECT p FROM Producto p "
+                                + "WHERE p.precio >= :minimo AND p.precio <= :maximo "
+                                + "AND p.activo = true ORDER BY p.precio DESC", Producto.class)
+                .setParameter("minimo", minimo)
+                .setParameter("maximo", maximo)
+                .getResultList();
     }
 
     public Producto porSku(String sku) {
@@ -39,4 +41,4 @@ public class ProductoConsultasInseguras {
         List<?> resultado = consultas.ejecutar(sql, Producto.class);
         return resultado.isEmpty() ? null : (Producto) resultado.get(0);
     }
-}
+}
