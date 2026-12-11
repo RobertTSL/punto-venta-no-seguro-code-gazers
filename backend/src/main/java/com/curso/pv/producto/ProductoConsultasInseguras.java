@@ -5,12 +5,19 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+import java.math.BigDecimal;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
 /**
  * VULNERABILIDAD (SQLi): implementacion custom de ProductoRepositorio que arma
  * el SQL con concatenacion en tiempo de ejecucion.
  */
 @Repository
 public class ProductoConsultasInseguras {
+
+    @PersistenceContext
+    private EntityManager em;
 
     private final ConsultasInseguras consultas;
 
